@@ -3,6 +3,27 @@ import logger from './logger.js';
 
 let transporter;
 
+const DEFAULT_FROM = '"MJ Shoes" <noreply@mjshoes.xyz>';
+
+// Render's free plan blocks outbound ports 25/465/587, so SMTP can't connect
+// from there. When BREVO_API_KEY is set, mail goes out over HTTPS through
+// Brevo's transactional API instead. The EMAIL_FROM address must be a
+// verified sender in that Brevo account.
+async function sendViaBrevo({ to, subject, html }) {
+  const from = process.env.EMAIL_FROM || DEFAULT_FROM;
+  const match = from.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
+  const sender = match ? { name: match[1] || undefined, email: match[2] } : { email: from.trim() };
+
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': process.env.BREVO_API_KEY, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ sender, to: [{ email: to }], subject, htmlContent: html }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) throw new Error(`Brevo API ${res.status}: ${await res.text()}`);
+  return res.json();
+}
+
 async function initMailer() {
   if (transporter) return transporter;
 
@@ -51,6 +72,12 @@ async function initMailer() {
 
 export async function sendMail({ to, subject, html }) {
   try {
+    if (process.env.BREVO_API_KEY) {
+      const info = await sendViaBrevo({ to, subject, html });
+      logger.info(`Message sent via Brevo: ${info.messageId}`);
+      return info;
+    }
+
     const tp = await initMailer();
     if (!tp) {
       logger.warn('Transporter unavailable. Skipping email send.');
@@ -58,7 +85,7 @@ export async function sendMail({ to, subject, html }) {
     }
 
     const info = await tp.sendMail({
-      from: process.env.EMAIL_FROM || '"MJ Shoes" <noreply@mjshoes.xyz>',
+      from: process.env.EMAIL_FROM || DEFAULT_FROM,
       to,
       subject,
       html,

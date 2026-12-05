@@ -11,8 +11,9 @@ export function validateProductionEnv() {
   const missing = [];
   if (!process.env.REDIS_URL) missing.push('REDIS_URL');
   if (!process.env.RAZORPAY_WEBHOOK_SECRET) missing.push('RAZORPAY_WEBHOOK_SECRET');
-  if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
-    missing.push('SMTP_HOST/SMTP_USER/SMTP_PASS');
+  const hasSmtp = process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS;
+  if (!hasSmtp && !process.env.BREVO_API_KEY) {
+    missing.push('BREVO_API_KEY or SMTP_HOST/SMTP_USER/SMTP_PASS');
   }
 
   if (missing.length > 0) {

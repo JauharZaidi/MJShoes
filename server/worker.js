@@ -13,6 +13,7 @@ import { traceStorage } from './trace.js';
 import { validateProductionEnv } from './env-check.js';
 import { emailQueue } from './queues.js';
 import crypto from 'crypto';
+import { pathToFileURL } from 'url';
 
 validateProductionEnv();
 
@@ -134,14 +135,21 @@ cleanupWorker.on('failed', (job, err) => {
   logger.error(`Cleanup Worker: Job failed: ${err.message}`);
 });
 
-// Graceful Lifecycle Teardown
-async function shutdown() {
+export async function closeWorkers() {
   logger.info('Shutting down workers gracefully...');
   await Promise.all([worker.close(), emailWorker.close(), reconcileWorker.close(), cleanupWorker.close()]);
-  process.exit(0);
 }
 
-process.on('SIGTERM', shutdown);
-process.on('SIGINT', shutdown);
+// Graceful Lifecycle Teardown — only when run as its own process
+// (`node worker.js`). When index.js loads the workers in-process
+// (RUN_WORKER_IN_PROCESS=true), its own shutdown calls closeWorkers().
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const shutdown = async () => {
+    await closeWorkers();
+    process.exit(0);
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+}
 
 export default worker;

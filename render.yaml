@@ -1,0 +1,53 @@
+# Render Blueprint for the MJ Shoes backend (free plan).
+# Render → New → Blueprint → pick this repo. Leave the "sync: false" values
+# blank when asked; `node server/render-set-env.mjs` fills them from
+# server/.env afterwards and triggers the first real deploy.
+services:
+  - type: web
+    name: mjshoes-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: server
+    buildCommand: npm ci
+    startCommand: node index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      # Free plan has no background workers, so BullMQ runs inside the API.
+      - key: RUN_WORKER_IN_PROCESS
+        value: "true"
+      - key: FRONTEND_URL
+        value: https://mj-shoes.vercel.app,https://www.mjshoes.xyz,https://mjshoes.xyz
+      - key: SITE_URL
+        value: https://mj-shoes.vercel.app
+      - key: FIREBASE_PROJECT_ID
+        value: mjshoes-657b7
+      # Free plan blocks SMTP ports; mail goes through Brevo's HTTPS API.
+      - key: EMAIL_FROM
+        value: '"MJ Shoes" <mjstorelko@gmail.com>'
+      - key: LOG_LEVEL
+        value: info
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: mjshoes-redis
+          property: connectionString
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_SECRET
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+
+  - type: keyvalue
+    name: mjshoes-redis
+    plan: free
+    region: singapore
+    ipAllowList: [] # internal connections only
+    maxmemoryPolicy: noeviction # BullMQ loses jobs under any eviction policy
